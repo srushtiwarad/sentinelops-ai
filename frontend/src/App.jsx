@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Sparkles, Terminal } from "lucide-react";
+import { Sparkles, Terminal, Loader2, AlertCircle, AlertTriangle, Wrench } from "lucide-react";
 import Sidebar from "./components/Sidebar";
 
 const SAMPLE_INCIDENTS = [
@@ -17,10 +17,18 @@ const SAMPLE_INCIDENTS = [
   },
 ];
 
+const SEVERITY_STYLES = {
+  High: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+  Medium: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+  Low: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+};
+
 export default function App() {
   const [isOnline, setIsOnline] = useState(false);
   const [incidentLog, setIncidentLog] = useState("");
-  const [previewMessage, setPreviewMessage] = useState("");
+  const [analysis, setAnalysis] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     fetch("http://localhost:5000/api/health")
@@ -29,10 +37,37 @@ export default function App() {
       .catch(() => setIsOnline(false));
   }, []);
 
-  function handleAnalyze(e) {
+  async function handleAnalyze(e) {
     e.preventDefault();
     if (!incidentLog.trim()) return;
-    setPreviewMessage("Log captured! Tomorrow (Day 4), real AI will analyze this.");
+
+    setIsLoading(true);
+    setError("");
+    setAnalysis(null);
+
+    try {
+      const response = await fetch("http://localhost:5000/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ log: incidentLog }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Something went wrong while analyzing.");
+      }
+
+      setAnalysis(data);
+    } catch (err) {
+      setError(
+        err.message === "Failed to fetch"
+          ? "Cannot reach backend — make sure your backend server is running!"
+          : err.message
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
@@ -86,19 +121,73 @@ export default function App() {
           <div className="mt-6 flex justify-end">
             <button
               type="submit"
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm transition cursor-pointer"
+              disabled={isLoading || !incidentLog.trim()}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium text-sm transition cursor-pointer"
             >
-              <Sparkles className="w-4 h-4" />
-              Analyze Incident
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  Analyze Incident
+                </>
+              )}
             </button>
           </div>
         </form>
 
-        {/* Temporary Day 3 Verification Box */}
-        {previewMessage && (
-          <div className="mt-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm">
-            {previewMessage}
+        {/* Error State */}
+        {error && (
+          <div className="mt-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm flex items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
+        )}
+
+        {/* AI Analysis Result Card */}
+        {analysis && (
+          <section className="mt-6 bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-slate-400">
+                  AI Diagnosis
+                </p>
+                <h3 className="text-xl font-bold text-white mt-1">
+                  {analysis.title}
+                </h3>
+              </div>
+              <span
+                className={`text-xs font-semibold px-3 py-1 rounded-full border ${
+                  SEVERITY_STYLES[analysis.severity] || SEVERITY_STYLES.Medium
+                }`}
+              >
+                {analysis.severity} Severity
+              </span>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
+              <div className="flex items-center gap-2 text-sm font-medium text-amber-300 mb-2">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Root Cause</span>
+              </div>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                {analysis.rootCause}
+              </p>
+            </div>
+
+            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800">
+              <div className="flex items-center gap-2 text-sm font-medium text-emerald-400 mb-2">
+                <Wrench className="w-4 h-4" />
+                <span>Recommended Fix</span>
+              </div>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                {analysis.recommendedFix}
+              </p>
+            </div>
+          </section>
         )}
       </main>
     </div>
